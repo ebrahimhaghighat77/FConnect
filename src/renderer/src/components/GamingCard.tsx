@@ -2,7 +2,7 @@ import { Gamepad2 } from 'lucide-react'
 import { useState } from 'react'
 import type { Snapshot } from '../../../shared/types'
 import { errorText } from '../lib'
-import { Switch } from '../pages/Settings'
+import { Switch } from './Switch'
 import { toast } from './Toast'
 
 export function GamingCard({ snap }: { snap: Snapshot }) {

@@ -28,7 +28,7 @@ export function AppDetail({ app, act, onClose }: { app: AppEntry; act?: AppActiv
       <div className="px-5 py-4">
         <div className="mb-2 flex items-baseline justify-between">
           <h3 className="font-display text-[14.5px] font-medium">What {app.name} is talking to</h3>
-          <span className="text-[11.5px] text-faint">Through the tunnel, newest first</span>
+          <span className="text-[11.5px] text-faint">{peers.some((p) => p.direct) ? 'Newest first' : 'Through the tunnel, newest first'}</span>
         </div>
         {peers.length === 0 ? (
           <p className="rounded-xl border border-line bg-void px-4 py-3 text-[12.5px] text-faint">
@@ -51,6 +51,11 @@ export function AppDetail({ app, act, onClose }: { app: AppEntry; act?: AppActiv
                     p.place && <span className="block truncate text-[11px] text-faint">{p.place}</span>
                   )}
                 </span>
+                {p.direct && (
+                  <span title="Skips the tunnel and uses your normal connection" className="shrink-0 rounded bg-warn/15 px-1.5 py-px text-[11px] font-semibold text-warn">
+                    Direct
+                  </span>
+                )}
                 {p.country && <span className="rounded bg-raised px-1.5 py-px font-display text-[11px] font-semibold text-muted">{p.country}</span>}
                 <span className="w-16 shrink-0 text-right text-[11px] tabular-nums text-faint">{ago(p.last, now)}</span>
               </div>

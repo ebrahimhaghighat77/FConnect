@@ -99,6 +99,14 @@ export interface AppEntry {
   cover?: string
   hint?: string
   followsSystemProxy?: boolean
+  browser?: boolean
+}
+
+export type Geo = 'ir' | 'ru' | 'cn'
+
+export interface Whitelist {
+  geos: Geo[]
+  custom: string[]
 }
 
 export interface Settings {
@@ -112,6 +120,7 @@ export interface Settings {
   launchAtLogin?: boolean
   autoUpdate?: boolean
   gamingMode?: boolean
+  whitelist?: Whitelist
 }
 
 export type ToggleSetting = 'verbose' | 'killSwitch' | 'autoConnect' | 'autoServer' | 'failover' | 'launchAtLogin' | 'autoUpdate' | 'gamingMode'
@@ -156,6 +165,7 @@ export interface Peer {
   last: number
   country?: string
   place?: string
+  direct?: boolean
 }
 
 export interface AppActivity {
@@ -214,6 +224,9 @@ export interface FcApi {
   disconnect(): Promise<void>
   logs(): Promise<LogLine[]>
   setSetting(key: ToggleSetting, on: boolean): Promise<void>
+  setWhitelistGeo(geo: Geo, on: boolean): Promise<void>
+  addWhitelist(text: string): Promise<void>
+  removeWhitelist(entry: string): Promise<void>
   checkUpdate(): Promise<void>
   downloadUpdate(): Promise<void>
   installUpdate(): Promise<void>

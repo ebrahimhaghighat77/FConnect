@@ -10,6 +10,11 @@ export interface Preset {
   followsSystemProxy?: boolean
 }
 
+const BROWSER_EXE = /^(chrome|chromium|msedge|firefox|brave|opera|vivaldi|browser|arc|zen|librewolf|waterfox|floorp|thorium)(_proxy)?\.exe$/i
+
+export const isBrowser = (a: { name: string; processNames: string[]; iconExe?: string }): boolean =>
+  /^opera\b/i.test(a.name) || [...a.processNames, a.iconExe?.split('\\').pop() ?? ''].some((n) => BROWSER_EXE.test(n))
+
 const EAC = 'C:\\Program Files (x86)\\EasyAntiCheat_EOS'
 
 export const PRESETS: Preset[] = [

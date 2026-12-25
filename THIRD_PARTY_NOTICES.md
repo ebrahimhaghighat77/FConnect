@@ -7,6 +7,7 @@ FConnect is not affiliated with or endorsed by any of these projects.
 | Component | Version | License | Source |
 |---|---|---|---|
 | Xray-core | 26.10.31 | Mozilla Public License 2.0 | https://github.com/XTLS/Xray-core/tree/v26.10.31 |
+| Xray-rules-dat (`geoip.dat`, `geosite.dat`, as shipped with Xray-core) | 26.10.31 | GNU GPL v3.0 | https://github.com/XTLS/Xray-rules-dat |
 | sing-box | 1.14.4 | GNU GPL v3.0 or later, plus the author's name-use condition | https://github.com/SagerNet/sing-box/tree/v1.14.4 |
 | ProxiFyre | 2.6.4 | GNU AGPL v3.0 | https://github.com/wiresock/proxifyre/tree/v2.6.4 |
 | Windows Packet Filter (driver installer) | 3.6.2.1 | MIT (ndisapi), see the upstream release for driver terms | https://github.com/wiresock/ndisapi/releases/tag/v3.6.2 |

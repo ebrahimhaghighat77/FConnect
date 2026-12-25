@@ -62,7 +62,7 @@ it('WireGuard .conf goes through a real WireGuard server', async () => {
   const conf = `[Interface]\nPrivateKey = ${client.priv}\nAddress = 10.66.0.2/32\nMTU = 1380\n[Peer]\nPublicKey = ${server.pub}\nEndpoint = 127.0.0.1:51999\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 25\n`
   const profile = parseImport(conf, 'loop').profiles[0]
   run('xray', 'wg-client', xrayConfig(profile, { port: 53112, protocol: 'http' }))
-  run('xray', 'wg-tunnel', xrayTunnelConfig(profile, { apps: [{ id: 'x', port: 53120 }], probe: 53121, metrics: 53122 }, true))
+  run('xray', 'wg-tunnel', xrayTunnelConfig(profile, { apps: [{ id: 'x', port: 53120 }], probe: 53121, metrics: 53122, api: 53123 }, true))
   await wait(2000)
   expect(await viaProxy(53112, `http://10.66.0.1:${TARGET}/`)).toMatch(/^hello from/)
   expect(await viaProxy(53121, `http://probe.test:${TARGET}/`)).toMatch(/^hello from/)

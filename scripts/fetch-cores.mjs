@@ -13,7 +13,7 @@ const items = [
     name: 'xray',
     url: 'https://github.com/XTLS/Xray-core/releases/download/v26.10.31/Xray-windows-64.zip',
     sha256: '2e04a9995a6f2ad1b28c0bb25c708ecb2695e43a1c9c7889c4b6ac2b48cf7a6a',
-    keep: ['xray.exe']
+    keep: ['xray.exe', 'geoip.dat', 'geosite.dat']
   },
   {
     name: 'sing-box',

@@ -90,7 +90,7 @@ function check(engine: 'xray' | 'sing-box', name: string, cfg: unknown): void {
 }
 
 function validate(name: string, p: Profile): void {
-  const ports = { apps: [{ id: 'dota2', port: 20001 }, { id: 'discord', port: 20006 }], probe: 20002, metrics: 20003 }
+  const ports = { apps: [{ id: 'dota2', port: 20001 }, { id: 'discord', port: 20006 }], probe: 20002, metrics: 20003, api: 20007 }
   if (p.engine === 'xray') {
     check('xray', name, xrayTunnelConfig(p, ports, true))
     check('xray', `${name}-probe`, xrayConfig(p, { port: 20004, protocol: 'http' }))

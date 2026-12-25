@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import type { AppEntry, RunningProcess } from '../shared/types'
-import { PRESETS } from './presets'
+import { isBrowser, PRESETS } from './presets'
 
 const run = promisify(execFile)
 
@@ -308,6 +308,7 @@ export async function detectApps(custom: AppEntry[]): Promise<AppEntry[]> {
   if (root) taken.push(root.toLowerCase() + '\\')
   for (const a of startMenuApps(taken)) list.push(withImages(a))
   for (const c of custom) list.push(withImages({ ...c, installed: true }))
+  for (const a of list) if (isBrowser(a)) a.browser = true
   return list
 }
 

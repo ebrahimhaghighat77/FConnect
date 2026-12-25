@@ -1,4 +1,5 @@
-import type { Profile, ProxyNode } from '../../shared/types'
+import type { Profile, ProxyNode, Whitelist } from '../../shared/types'
+import { directTag, whitelistRules } from './whitelist'
 
 type Json = Record<string, unknown>
 
@@ -106,14 +107,15 @@ export function xrayOutbounds(n: ProxyNode, tag: string): Json[] {
 const PRIVATE = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '169.254.0.0/16', '224.0.0.0/4', '255.255.255.255/32']
 
 export interface TunnelPorts {
-  apps: { id: string; port: number }[]
+  apps: { id: string; port: number; browser?: boolean }[]
   probe: number
   metrics: number
+  api: number
   native?: number
 }
 
 // Sniffing swaps poisoned DNS answers (10.10.34.x) for the real TLS/QUIC domain before routing.
-export function xrayTunnelConfig(p: Profile, ports: TunnelPorts, verbose = false): Json {
+export function xrayTunnelConfig(p: Profile, ports: TunnelPorts, verbose = false, whitelist: Whitelist = { geos: [], custom: [] }): Json {
   const proxy: Json[] = ports.native
     ? [{ tag: 'proxy', protocol: 'socks', settings: { servers: [{ address: '127.0.0.1', port: ports.native }] } }]
     : p.xrayJson
@@ -122,7 +124,12 @@ export function xrayTunnelConfig(p: Profile, ports: TunnelPorts, verbose = false
   if (!proxy[0].tag) proxy[0].tag = 'proxy'
   const wg = !ports.native && !p.xrayJson && p.node?.protocol === 'wireguard'
   const userRouting = !ports.native && p.xrayJson?.routing ? (structuredClone(p.xrayJson.routing) as Json) : undefined
-  const rules = [{ ip: PRIVATE, outboundTag: 'direct' }, ...(((userRouting?.rules as Json[]) ?? []))]
+  const browsers = ports.apps.filter((a) => a.browser)
+  const rules = [
+    { ip: PRIVATE, outboundTag: 'direct' },
+    ...browsers.flatMap((a) => whitelistRules(whitelist, appTag(a.id), directTag(a.id))),
+    ...((userRouting?.rules as Json[]) ?? [])
+  ]
   const appInbounds = ports.apps.map(({ id, port }) => ({
     tag: appTag(id),
     listen: '127.0.0.1',
@@ -133,14 +140,18 @@ export function xrayTunnelConfig(p: Profile, ports: TunnelPorts, verbose = false
   }))
   return {
     ...(!ports.native && p.xrayJson ? structuredClone(p.xrayJson) : {}),
-    api: undefined,
+    api: { tag: 'fc-api', listen: `127.0.0.1:${ports.api}`, services: ['RoutingService'] },
     ...(wg ? { dns: WG_DNS } : {}),
     log: { loglevel: verbose ? 'info' : 'warning' },
     stats: {},
-    policy: { system: { statsInboundUplink: true, statsInboundDownlink: true } },
+    policy: { system: { statsInboundUplink: true, statsInboundDownlink: true, statsOutboundUplink: true, statsOutboundDownlink: true } },
     metrics: { tag: 'fc-metrics', listen: `127.0.0.1:${ports.metrics}` },
     inbounds: [...appInbounds, { tag: 'fc-probe', listen: '127.0.0.1', port: ports.probe, protocol: 'http' }],
-    outbounds: [...proxy, ...(proxy.some((o) => o.tag === 'direct') ? [] : [{ tag: 'direct', protocol: 'freedom' }])],
+    outbounds: [
+      ...proxy,
+      ...(proxy.some((o) => o.tag === 'direct') ? [] : [{ tag: 'direct', protocol: 'freedom' }]),
+      ...browsers.map((a) => ({ tag: directTag(a.id), protocol: 'freedom' }))
+    ],
     routing: {
       ...userRouting,
       domainStrategy: (userRouting?.domainStrategy as string) ?? 'AsIs',

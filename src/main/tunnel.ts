@@ -1,9 +1,14 @@
+import { execFile } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
 import http from 'node:http'
-import type { AppEntry, Peer, Profile, Quality, Traffic, TunnelState } from '../shared/types'
-import { binDir, Core, freePort, portOpen, waitFor, type LogSink } from './core/cores'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import type { AppEntry, Peer, Profile, Quality, Traffic, TunnelState, Whitelist } from '../shared/types'
+import { binDir, Core, freePort, portOpen, waitFor, xrayExe, type LogSink } from './core/cores'
 import { proxifyreConfig } from './core/proxifyreConfig'
 import { QualityProbe } from './core/quality'
 import { singboxOutbound, socksBackendConfig } from './core/singboxConfig'
+import { directTag } from './core/whitelist'
 import { appTag, xrayTunnelConfig, type TunnelPorts } from './core/xrayConfig'
 import { runDir } from './store'
 
@@ -23,10 +28,13 @@ export interface TunnelOptions {
   verbose: () => boolean
   killSwitch: () => boolean
   failover: () => boolean
+  whitelist: () => Whitelist
 }
 
+type Bytes = { up: number; down: number; directUp: number; directDown: number }
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const ACCESS = /accepted (tcp|udp):(\[[^\]]+\]|[^\s:]+):(\d+) \[(app:[^\s\]]+)/
+const ACCESS = /accepted (tcp|udp):(\[[^\]]+\]|[^\s:]+):(\d+) \[(app:[^\s\]]+)(?: (?:->|>>) (direct)?)?/
 const IPV4 = /^\d+\.\d+\.\d+\.\d+$/
 
 export class Tunnel {
@@ -35,11 +43,11 @@ export class Tunnel {
   private readonly singbox: Core
   private readonly proxifyre: Core
   private profile?: Profile
-  private base?: { probe: number; metrics: number; native?: number }
+  private base?: { probe: number; metrics: number; api: number; native?: number }
   private appPorts = new Map<string, number>()
   private apps: AppEntry[] = []
   private timers: NodeJS.Timeout[] = []
-  private last?: { at: number; bytes: Record<string, { up: number; down: number }> }
+  private last?: { at: number; bytes: Record<string, Bytes> }
   private totals: Record<string, number> = {}
   private peers = new Map<string, Map<string, Peer>>()
   private places = new Map<string, { country?: string; place?: string }>()
@@ -75,7 +83,7 @@ export class Tunnel {
     if (this.state.status !== 'disconnected') return
     this.set({ status: 'connecting', profileId: profile.id }, true)
     try {
-      this.base = { probe: await freePort(), metrics: await freePort() }
+      this.base = { probe: await freePort(), metrics: await freePort(), api: await freePort() }
       this.totals = {}
       this.peers.clear()
       await this.assignPorts(apps)
@@ -117,6 +125,13 @@ export class Tunnel {
     }
   }
 
+  async reroute(): Promise<void> {
+    if (this.state.status !== 'connected' || this.recovering) return
+    const file = join(runDir, 'routing.json')
+    writeFileSync(file, JSON.stringify({ routing: this.xrayConfig(this.profile!).routing }))
+    await promisify(execFile)(xrayExe, ['api', 'adrules', `--server=127.0.0.1:${this.base!.api}`, file], { windowsHide: true, timeout: 8000 })
+  }
+
   async devStop(engine: 'xray' | 'proxifyre'): Promise<void> {
     await (engine === 'xray' ? this.xray : this.proxifyre).stop()
   }
@@ -134,7 +149,11 @@ export class Tunnel {
   }
 
   private ports(): TunnelPorts {
-    return { ...this.base!, apps: this.apps.map((a) => ({ id: a.id, port: this.appPorts.get(a.id)! })) }
+    return { ...this.base!, apps: this.apps.map((a) => ({ id: a.id, port: this.appPorts.get(a.id)!, browser: a.browser })) }
+  }
+
+  private xrayConfig(profile: Profile): Record<string, unknown> {
+    return xrayTunnelConfig(profile, this.ports(), this.opt.verbose(), this.opt.whitelist())
   }
 
   private async startEngine(profile: Profile): Promise<void> {
@@ -147,7 +166,7 @@ export class Tunnel {
     } else {
       this.base!.native = undefined
     }
-    await this.xray.start('xray', xrayTunnelConfig(profile, this.ports(), this.opt.verbose()), runDir)
+    await this.xray.start('xray', this.xrayConfig(profile), runDir)
     this.xray.onData((line) => this.onAccess(line))
     await waitFor(() => portOpen(this.base!.probe), this.xray)
     this.profile = profile
@@ -237,6 +256,7 @@ export class Tunnel {
     const peer = map.get(key) ?? { host, port: Number(m[3]), network: m[1] as Peer['network'], hits: 0, last: 0 }
     peer.hits++
     peer.last = Date.now()
+    peer.direct = !!m[5]
     map.set(key, peer)
     if (map.size > 60) map.delete([...map.entries()].sort((a, b) => a[1].last - b[1].last)[0][0])
   }
@@ -274,18 +294,19 @@ export class Tunnel {
     req.end(body)
   }
 
-  private bytes(): Promise<Record<string, { up: number; down: number }> | undefined> {
+  private bytes(): Promise<Record<string, Bytes> | undefined> {
     return new Promise((resolve) => {
       const req = http.get({ host: '127.0.0.1', port: this.base?.metrics, path: '/debug/vars', timeout: 2000 }, (res) => {
         let body = ''
         res.on('data', (c) => (body += c))
         res.on('end', () => {
           try {
-            const inbound = JSON.parse(body).stats?.inbound ?? {}
-            const out: Record<string, { up: number; down: number }> = {}
+            const { inbound = {}, outbound = {} } = JSON.parse(body).stats ?? {}
+            const out: Record<string, Bytes> = {}
             for (const a of this.apps) {
               const s = inbound[appTag(a.id)]
-              out[a.id] = { up: s?.uplink ?? 0, down: s?.downlink ?? 0 }
+              const d = outbound[directTag(a.id)]
+              out[a.id] = { up: s?.uplink ?? 0, down: s?.downlink ?? 0, directUp: d?.uplink ?? 0, directDown: d?.downlink ?? 0 }
             }
             resolve(out)
           } catch {
@@ -308,14 +329,15 @@ export class Tunnel {
     let down = 0
     for (const [id, b] of Object.entries(now)) {
       const prev = this.last?.bytes[id]
-      const dUp = prev && b.up >= prev.up ? b.up - prev.up : prev ? b.up : 0
-      const dDown = prev && b.down >= prev.down ? b.down - prev.down : prev ? b.down : 0
+      const since = (k: keyof Bytes) => (!prev ? 0 : b[k] >= prev[k] ? b[k] - prev[k] : b[k])
+      const dUp = since('up') - since('directUp')
+      const dDown = since('down') - since('directDown')
       this.totals[id] = (this.totals[id] ?? 0) + dUp + dDown
       const peers = [...(this.peers.get(id)?.values() ?? [])]
         .sort((x, y) => y.last - x.last)
         .slice(0, 8)
         .map((p) => ({ ...p, ...this.places.get(p.host) }))
-      stats[id] = { up: Math.round(dUp / dt), down: Math.round(dDown / dt), total: this.totals[id], peers }
+      stats[id] = { up: Math.max(0, Math.round(dUp / dt)), down: Math.max(0, Math.round(dDown / dt)), total: Math.max(0, this.totals[id]), peers }
       up += stats[id].up
       down += stats[id].down
     }

@@ -7,6 +7,7 @@ import type {
   AppActivity,
   AppEntry,
   GamingState,
+  Geo,
   ImportSummary,
   LogLine,
   Profile,
@@ -14,11 +15,13 @@ import type {
   Settings,
   Snapshot,
   Subscription,
-  ToggleSetting
+  ToggleSetting,
+  Whitelist
 } from '../shared/types'
 import { setLaunchAtLogin } from './autostart'
 import { driverInstalled, installDriver, isElevated, killStaleCores, readSystemProxy } from './core/cores'
 import { parseImport, pickEngine, type ImportResult } from './core/links'
+import { parseEntries } from './core/whitelist'
 import { customFromExe, customFromFolder, detectApps, imageFiles, runningProcesses } from './detect'
 import { testProfiles } from './ping'
 import { data, save } from './store'
@@ -66,6 +69,7 @@ const DEFAULTS: Record<ToggleSetting, boolean> = {
   gamingMode: false
 }
 const setting = (k: ToggleSetting): boolean => data.settings[k] ?? DEFAULTS[k]
+const whitelist = (): Whitelist => data.settings.whitelist ?? { geos: [], custom: [] }
 
 let appStats: AppStats = {}
 let runningIds = new Set<string>()
@@ -94,7 +98,7 @@ const tunnel = new Tunnel(
       notify('Switched server', `${p.name} took over because the previous server stopped responding.`)
     }
   },
-  { verbose: () => setting('verbose'), killSwitch: () => setting('killSwitch'), failover: () => setting('failover') }
+  { verbose: () => setting('verbose'), killSwitch: () => setting('killSwitch'), failover: () => setting('failover'), whitelist }
 )
 
 const updater = new Updater(
@@ -263,6 +267,16 @@ async function refreshSubscription(sub: Subscription): Promise<ImportSummary> {
     broadcast()
   }
   return summary
+}
+
+async function saveWhitelist(change: Partial<Whitelist>): Promise<void> {
+  data.settings.whitelist = { ...whitelist(), ...change }
+  save()
+  broadcast()
+  await tunnel.reroute().catch((e) => {
+    pushLog('app', `whitelist: ${(e as Error).message}`)
+    throw new Error('Saved, but the running tunnel did not pick it up. Reconnect to use it.')
+  })
 }
 
 function scheduleApply(): void {
@@ -478,6 +492,13 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
     broadcast()
     syncWatcher()
   },
+  setWhitelistGeo: (geo: Geo, on: boolean) => saveWhitelist({ geos: [...whitelist().geos.filter((g) => g !== geo), ...(on ? [geo] : [])] }),
+  addWhitelist: (text: string) => {
+    const entries = parseEntries(text)
+    if (!entries.length) throw new Error('Enter a site like example.com, or an IP like 5.160.10.20')
+    return saveWhitelist({ custom: [...new Set([...whitelist().custom, ...entries])] })
+  },
+  removeWhitelist: (entry: string) => saveWhitelist({ custom: whitelist().custom.filter((e) => e !== entry) }),
   checkUpdate: () => updater.check(),
   downloadUpdate: () => updater.download(),
   installUpdate: async () => {
