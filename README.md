@@ -96,6 +96,12 @@ npm run dist
 
 This produces `dist/FConnect-Setup-<version>.exe` and `dist/FConnect-Portable-<version>.exe`.
 
+## Buy me a coffee
+
+If FConnect helped you, you can say thanks with a coffee in USDT, Litecoin or Bitcoin. No account needed.
+
+<a href="https://scidev.dev/coffee/"><img src="https://raw.githubusercontent.com/SciDev-Team/Sci-Rescue/main/assets/buy-me-a-coffee.png" width="201" alt="Buy me a coffee"></a>
+
 ## License
 
 FConnect's code is [MIT](LICENSE). The installers bundle Xray-core, sing-box, ProxiFyre and the Windows Packet Filter driver under their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). FConnect is not affiliated with any of those projects.
